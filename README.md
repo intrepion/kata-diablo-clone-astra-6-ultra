@@ -69,3 +69,7 @@ Ashveil is an independent prototype. Diablo is a trademark of Blizzard Entertain
 ## Arcade metadata
 
 See [docs/arcade-metadata.md](docs/arcade-metadata.md) for the game-owned manifest and screenshot provenance.
+
+### TypeScript source
+
+Edit the authored modules in src-ts/. Run npm ci, npm run check:types, and npm run build:runtime to regenerate the three checked-in browser modules in src/. The existing npm start, npm test, and npm run build commands continue to use those browser modules.
