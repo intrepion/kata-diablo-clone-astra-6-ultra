@@ -21,3 +21,7 @@ jobs:
         run: npm test
       - name: Build static website
         run: npm run build
+      - name: Install locked coverage tooling
+        run: npm ci --prefix coverage-tools --ignore-scripts --no-audit --no-fund
+      - name: Report authored application coverage
+        run: npm --prefix coverage-tools run coverage
