@@ -19,10 +19,26 @@ document.documentElement=new Element();
 const window=new EventTarget(), data=new Map();
 Object.assign(window,{devicePixelRatio:1,innerWidth:800,innerHeight:600});
 Object.assign(globalThis,{document,window,location:{hostname:'localhost'},localStorage:{getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)},requestAnimationFrame:cb=>frames.push(cb)});
+const played=[];
+let resumes=0;
+window.AudioContext=class {
+ state='suspended';currentTime=3;destination={};
+ resume(){resumes++;this.state='running';return Promise.resolve();}
+ createOscillator(){
+  const tone={frequency:{setValueAtTime:noop,exponentialRampToValueAtTime:noop},
+    connect(gain){return gain;},start(){played.push([this.type,'start']);},
+    stop(){played.push([this.type,'stop']);}};
+  return tone;
+ }
+ createGain(){return {gain:{setValueAtTime:noop,exponentialRampToValueAtTime:noop},connect:noop};}
+};
+data.set('ashveil.sound','true');
 await import('./src/main.js');
 const app=window.__ASHVEIL__; assert.ok(app);
 assert.equal(app.game.paused,true);
 app.begin(); assert.equal(app.game.paused,false);
+assert.deepEqual(played.slice(0,2),[['sine','start'],['sine','stop']]);
+assert.equal(resumes,1);
 window.dispatchEvent(new Event('blur')); assert.equal(app.game.paused,true);
 assert.equal(nodes.get('pause-badge').hidden,false);
 app.begin();
@@ -54,6 +70,12 @@ tap('q'); assert.ok(hero.hp>hurt);assert.equal(hero.potions,pots-1);
 assert.ok(hero.maxMana>=25); hero.mana=hero.maxMana;
 app.openPanel('inventory');tap('2');assert.equal(hero.mana,hero.maxMana);
 app.closePanel();tap('2');assert.equal(hero.mana,hero.maxMana-25);assert.equal(hero.skills.fireball,3);
+assert.deepEqual(played.slice(-2),[['triangle','start'],['triangle','stop']]);
+nodes.get('sound-button').onclick();
+const mutedTones=played.length;hero.mana=hero.maxMana;hero.skills.fireball=0;
+tap('2');assert.equal(hero.mana,hero.maxMana-25);assert.equal(played.length,mutedTones);
+nodes.get('sound-button').onclick();
+assert.deepEqual(played.slice(-2),[['sine','start'],['sine','stop']]);
 tap('2');assert.equal(hero.mana,hero.maxMana-25);assert.equal(hero.skills.fireball,3);
 hero.mana=0;tap('1');assert.equal(hero.skills.cleave,0);assert.equal(hero.mana,0);
 
