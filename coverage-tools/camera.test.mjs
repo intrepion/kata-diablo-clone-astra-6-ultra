@@ -54,3 +54,36 @@ test('enemy windups warn at the correct range and wounded enemies show their rem
   check('boss',1.7,90,-79);
   check('skeleton',null,90,-79);
 });
+
+test('spell rendering distinguishes hostile projectiles and status effects',()=>{
+ const calls=[];
+ const c=new Proxy({createRadialGradient(...args){
+   calls.push(['gradient',...args]);
+   return {addColorStop(at,color){calls.push(['stop',at,color]);}};
+ }},{get(o,k){return o[k]??((...args)=>calls.push([k,...args]));},
+    set(o,k,v){o[k]=v;calls.push(['style',k,v]);return true;}});
+ const view={ctx:c,screen:(x,y)=>({x:x*2,y:y*2})};
+ const draw=(type,args={})=>{
+  calls.length=0;
+  DungeonRenderer.prototype.drawEffect.call(view,{type,x:4,y:7,life:.5,maxLife:1,...args},{});
+  assert.deepEqual(calls[1],['translate',8,-5]);
+  assert.deepEqual(calls.at(-1),['restore']);
+  return [...calls];
+ };
+ const has=(record,expected)=>record.some(x=>JSON.stringify(x)===JSON.stringify(expected));
+ for(const [source,color] of [['enemy','#acdcd9c0'],['player','#ffe09ec0']]){
+  assert.ok(has(draw('fireball',{source,vx:2,vy:1}),['stop',0,color]));
+ }
+ for(const [type,radius,color] of [['slash',55,'#e4e0c0'],['cleave',88,'#f0c276']]){
+  const trace=draw(type);
+  assert.ok(trace.some(([op,x,y,r])=>op==='arc'&&x===0&&y===0&&r===radius));
+  assert.ok(has(trace,['style','strokeStyle',color]));
+ }
+ assert.ok(has(draw('slash',{angle:1,color:'#bbaaff'}),['style','strokeStyle','#bbaaff']));
+ for(const [type,n] of [['explosion',18],['death',9],['hit',9],['heal',12],['levelup',12],['dash',2]]){
+  const trace=draw(type);
+  assert.equal(trace.filter(([op])=>op==='ellipse').length,n,type);
+ }
+ assert.ok(has(draw('heal'),['style','strokeStyle','#a5c7a0']));
+ assert.ok(has(draw('levelup'),['style','strokeStyle','#edce8e']));
+});
