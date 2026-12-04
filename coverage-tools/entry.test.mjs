@@ -292,5 +292,27 @@ assert.equal(modal.open,false);assert.notEqual(app.game,doomed);assert.equal(app
 assert.equal(app.game.player.hp,app.game.player.maxHp);
 assert.equal(JSON.parse(data.get('ashveil.best')).victory,true);
 
+// A browser may deny storage writes (for example, when storage is full).
+const persist=data.get('ashveil.best');
+const normalSetItem=globalThis.localStorage.setItem;
+let rejectedWrites=0;
+globalThis.localStorage.setItem=()=>{rejectedWrites++;throw new DOMException('Storage full','QuotaExceededError');};
+try {
+ const beforeReset=app.game;
+ beforeReset.floor=3;
+ beforeReset.kills=1000;
+ assert.doesNotThrow(()=>app.reset());
+ assert.notEqual(app.game,beforeReset);
+ assert.equal(app.game.floor,1);
+ assert.equal(app.game.paused,false);
+ const soundWas=nodes.get('sound-button').title;
+ assert.doesNotThrow(()=>nodes.get('sound-button').onclick());
+ assert.notEqual(nodes.get('sound-button').title,soundWas);
+ assert.equal(rejectedWrites,2);
+ assert.equal(data.get('ashveil.best'),persist);
+} finally {
+ globalThis.localStorage.setItem=normalSetItem;
+}
+
 writeFileSync(process.argv[2],JSON.stringify(globalThis.__coverage__),{flag:'wx'});
 console.log('Ashveil modal and defeat: dismissal, protected game-over, restart and record retention');
