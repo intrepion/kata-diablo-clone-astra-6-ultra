@@ -33,3 +33,24 @@ test('pointer picking stays inverse to isometric projection after a resize and c
     assert.deepEqual(d.walls,[]);
   } finally {delete globalThis.window;delete globalThis.document;}
 });
+
+test('enemy windups warn at the correct range and wounded enemies show their remaining health',()=>{
+  const check=(type,scale,radius,barY)=>{
+    const calls=[],gradient={addColorStop(){}};
+    const c=new Proxy({createRadialGradient:()=>gradient,createLinearGradient:()=>gradient},
+      {get(o,k){return o[k]??((...args)=>calls.push([k,...args]));}});
+    const enemy={id:4,type,windup:0.5,windupMax:1,attackRange:2,attackTimer:0.25,hitFlash:0.1,hp:20,maxHp:40};
+    DungeonRenderer.prototype.drawEnemy(c,enemy,{time:0});
+    assert.ok(calls.some(([op,x,y,r,start,end])=>op==='arc'&&x===0&&y===0&&r===radius&&start===-Math.PI/2&&end===Math.PI/2));
+    assert.deepEqual(calls.filter(([op,x,y])=>op==='scale'&&x===y).map(([,x])=>x),scale?[scale]:[]);
+    assert.ok(calls.some(([op,x,y,w,h])=>op==='fillRect'&&x===-19&&y===barY&&w===19&&h===2));
+    calls.length=0;
+    DungeonRenderer.prototype.drawEnemy(c,{...enemy,windup:0,hp:40,hitFlash:0,attackTimer:0},{time:0});
+    assert.ok(!calls.some(([op,x,y,r])=>op==='arc'&&x===0&&y===0&&r===radius));
+    assert.ok(!calls.some(([op,x,y,w,h])=>op==='fillRect'&&x===-19&&y===barY&&w===19&&h===2));
+  };
+  check('wraith',null,36,-72);
+  check('brute',1.25,90,-79);
+  check('boss',1.7,90,-79);
+  check('skeleton',null,90,-79);
+});
