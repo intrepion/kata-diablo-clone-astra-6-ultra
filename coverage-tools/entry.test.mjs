@@ -33,10 +33,16 @@ window.AudioContext=class {
  createGain(){return {gain:{setValueAtTime:noop,exponentialRampToValueAtTime:noop},connect:noop};}
 };
 data.set('ashveil.sound','true');
+data.set('ashveil.best','{invalid record');
 await import('./src/main.js');
 const app=window.__ASHVEIL__; assert.ok(app);
 assert.equal(app.game.paused,true);
-app.begin(); assert.equal(app.game.paused,false);
+app.openPanel('settings');
+assert.match(nodes.get('panel-body').innerHTML,/ENTER THE CRYPT/);
+app.openPanel('help');
+assert.match(nodes.get('panel-body').innerHTML,/BEGIN YOUR DESCENT/);
+nodes.get('help-play').onclick();
+assert.equal(app.game.paused,false);
 assert.deepEqual(played.slice(0,2),[['sine','start'],['sine','stop']]);
 assert.equal(resumes,1);
 window.dispatchEvent(new Event('blur')); assert.equal(app.game.paused,true);
@@ -254,6 +260,31 @@ window.dispatchEvent(pointerEvent('pointercancel',2));
 frame();
 assert.equal(player.attackCooldown,0);
 
+window.dispatchEvent(new Event('blur'));
+app.begin();
+Object.assign(nearby,{dead:false,hp:999,maxHp:999,x:player.x,y:player.y});
+const overlap={...nearby,id:10001,type:'brute',hp:999,maxHp:999,attackCooldown:100};
+const boss={...nearby,id:10002,type:'boss',x:player.x+4,y:player.y+3,hp:2,maxHp:4,attackCooldown:100};
+const fallen={...nearby,id:10003,dead:true};
+const depleted={...nearby,id:10004,x:player.x+4,y:player.y+3,hp:0};
+app.game.enemies.push(overlap,boss,fallen,depleted);
+const clickSprite=(enemy,dy)=>{
+ const point=app.renderer.screen(enemy.x,enemy.y);
+ dungeon.dispatchEvent(Object.assign(new Event('pointerdown',{cancelable:true}),
+  {button:0,clientX:point.x,clientY:point.y+dy}));
+};
+const chaseTargets=[nearby,overlap];
+const targetHealth=chaseTargets.map(enemy=>enemy.hp);
+clickSprite(nearby,-28);
+assert.equal(app.game.paused,false);
+frame();
+const chosen=chaseTargets.find((target,index)=>target.hp<targetHealth[index]);
+assert.ok(chosen,'clicking a live sprite attacks without a held right button');
+for(const enemy of chaseTargets)enemy.dead=true;player.attackCooldown=0;
+frame();
+assert.equal(player.attackCooldown,0,'removing a selected enemy ends automatic pursuit');
+app.game.enemies.length=0;
+
 const hot=(k,repeat=false)=>{const e=Object.assign(new Event('keydown',{cancelable:true}),{key:k,repeat});window.dispatchEvent(e);return e;};
 window.tagName='INPUT';
 assert.equal(hot('i').defaultPrevented,false);assert.equal(nodes.get('panel').open,false);
@@ -334,6 +365,54 @@ try {
  assert.equal(data.get('ashveil.best'),persist);
 } finally {
  globalThis.localStorage.setItem=normalSetItem;
+}
+
+
+app.game.player.skills.dash=0;
+const beforeDash=[app.game.player.x,app.game.player.y];
+key('keydown','d');
+hot(' ');
+key('keyup','d');
+assert.notDeepEqual([app.game.player.x,app.game.player.y],beforeDash);
+
+app.game.player.potions=1;
+app.game.player.hp=app.game.player.maxHp-10;
+app.openPanel('inventory');
+app.cast('potion');
+nodes.get('interact-button').onclick();
+assert.equal(app.game.player.potions,1,'the inventory blocks hotbar actions');
+app.closePanel();
+app.cast('attack');
+
+const final=app.game;
+final.floor=3;
+final.exitUnlocked=false;
+final.enemies=[{...boss,x:final.player.x+2,y:final.player.y,hp:2,maxHp:4,dead:false}];
+app.updateHud();
+assert.equal(nodes.get('quest-description').textContent,'End the reign of the Hollow King.');
+assert.equal(nodes.get('boss-bar').hidden,false);
+assert.equal(nodes.get('boss-health').style.width,'50%');
+final.enemies.length=0;
+final.exitUnlocked=true;
+Object.assign(final.player,final.map.exit);
+hot('e');
+assert.equal(final.status,'victory');
+assert.match(nodes.get('panel-title').textContent,/Even the hollow has an end/);
+pressPanel('play-again');
+
+const record=JSON.parse(data.get('ashveil.best'));
+assert.equal(record.victory,true);
+app.game.messages.push({id:Number.MAX_SAFE_INTEGER,text:'A&B <their phrase> "Hi" \'yes\'',kind:'info'});
+const realPerf=globalThis.performance;
+let uiClock=realPerf.now();
+Object.defineProperty(globalThis,'performance',{value:{now:()=>uiClock},configurable:true});
+try {
+ app.updateHud();
+ assert.match(nodes.get('toasts').innerHTML,/A&amp;B &lt;their phrase&gt; &quot;Hi&quot; &#39;yes&#39;/);
+ uiClock+=4700; app.updateHud();
+ assert.equal(nodes.get('toasts').innerHTML,'');
+} finally {
+ Object.defineProperty(globalThis,'performance',{value:realPerf,configurable:true});
 }
 
 writeFileSync(process.argv[2],JSON.stringify(globalThis.__coverage__),{flag:'wx'});

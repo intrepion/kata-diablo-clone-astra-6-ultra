@@ -66,6 +66,9 @@ try{
   merge('entry.json',Object.keys(scope).filter(n=>n.startsWith('src-ts/')));
   run(['server-check.cjs','server.json']);
   merge('server.json',['scripts/server.mjs']);
+  for(const name of fs.readdirSync(stage).filter(name=>/^server-cli-(?:\d+|shutdown)\.json$/.test(name)).sort()){
+    merge(name,['scripts/server.mjs']);
+  }
   const full=map.getCoverageSummary().toJSON();
   assert.equal(full.lines.total,1672,'line denominator');
   assert.equal(full.branches.total,1008,'branch denominator');

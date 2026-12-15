@@ -87,3 +87,66 @@ test('spell rendering distinguishes hostile projectiles and status effects',()=>
  assert.ok(has(draw('heal'),['style','strokeStyle','#a5c7a0']));
  assert.ok(has(draw('levelup'),['style','strokeStyle','#edce8e']));
 });
+
+test('exit labels, loot icons, and danger vignette issue the expected Canvas commands',()=>{
+ const trace=[];
+ const c=new Proxy({createLinearGradient:()=>({addColorStop(){}}),measureText:text=>({width:text.length*6}),createRadialGradient(...args){
+   trace.push(['gradient',...args]);
+   return {addColorStop(at,color){trace.push(['stop',at,color]);}};
+ }},{get(o,k){return o[k]??((...args)=>trace.push([k,...args]));}});
+ const view={ctx:c,width:800,height:600,textures:[{},{}],screen:(x,y)=>({x:x*18,y:y*18})};
+ const game={time:1,map:{exit:{x:5,y:4}},player:{x:5,y:4,hp:29,maxHp:100},exitUnlocked:false};
+ const call=(method,...args)=>{
+  trace.length=0;
+  DungeonRenderer.prototype[method].call(view,...args);
+  return [...trace];
+ };
+ const labels=steps=>steps.filter(([op])=>op==='fillText').map(([,text])=>text);
+ assert.deepEqual(labels(call('drawExit',game)),['THE WAY IS SEALED']);
+ game.exitUnlocked=true;
+ const opened=call('drawExit',game);
+ assert.deepEqual(labels(opened),['E  ·  DESCEND']);
+ assert.ok(opened.some(([op,at,color])=>op==='stop'&&at===0&&color==='#f3d69c62'));
+ game.player.x=22;
+ assert.deepEqual(labels(call('drawExit',game)),[]);
+ game.map.exit.x=500;
+ assert.deepEqual(call('drawExit',game),[]);
+ game.player.x=5;
+ const item=(type,rarity,x=5)=>({type,rarity,x,y:4,name:type.toUpperCase(),value:17});
+ const coin=call('drawLoot',item('gold','common'),false,game);
+ assert.equal(coin.filter(([op])=>op==='ellipse').length,7);
+ assert.deepEqual(labels(call('drawLoot',item('gold','common'),true,game)),[]);
+ assert.deepEqual(labels(call('drawLoot',item('potion','common'),true,game)),['HEALTH POTION']);
+ for(const type of ['potion','weapon','armor','ring']){
+  assert.ok(call('drawLoot',item(type,'rare'),false,game).some(([op])=>op==='fill'),type);
+ }
+ assert.deepEqual(labels(call('drawLoot',item('weapon','rare',20),true,game)),[]);
+ assert.deepEqual(call('drawLoot',item('armor','rare',500),false,game),[]);
+ assert.ok(call('drawLoot',item('potion',undefined),true,game).some(([op,t])=>op==='fillText'&&t==='HEALTH POTION'));
+ assert.ok(call('drawVignette',game).some(([op,at,color])=>op==='stop'&&at===0&&color==='#600b0a00'));
+ game.player.hp=30;
+ assert.equal(call('drawVignette',game).filter(([op])=>op==='gradient').length,1);
+ call('destroy');assert.deepEqual(view.textures,[]);
+});
+
+test('partial effect records draw finite geometry and text uses its fallback color',()=>{
+ const traces=[];
+ const gradient={addColorStop(){}};
+ const c=new Proxy({createRadialGradient:()=>gradient,createLinearGradient:()=>gradient},{
+  get(o,k){return o[k]??((...args)=>traces.push([k,...args]));},
+  set(o,k,v){o[k]=v;traces.push(['style',k,v]);return true;},
+ });
+ const view={ctx:c,screen:(x,y)=>({x:x*2,y:y*2})};
+ for(const [type,args] of [['fireball',{source:'player'}],['unknown',{}]]){
+  traces.length=0;
+  DungeonRenderer.prototype.drawEffect.call(view,{type,x:3,y:5,life:.25,...args},{});
+  assert.equal(traces.at(-1)[0],'restore');
+  assert.ok(traces.every(command=>command.every(value=>typeof value!=='number'||Number.isFinite(value))));
+  if(type==='unknown')assert.ok(!traces.some(([op])=>op==='ellipse'));
+ }
+ traces.length=0;
+ DungeonRenderer.prototype.drawFloatingTexts.call(view,{floatingTexts:[{x:1,y:2,life:.5,text:'Relic claimed'}]});
+ assert.ok(traces.some(([op,key,value])=>op==='style'&&key==='font'&&value==='13px Georgia, serif'));
+ assert.ok(traces.some(([op,key,value])=>op==='style'&&key==='fillStyle'&&value==='#e0c99d'));
+ assert.ok(traces.some(([op,text,x,y])=>op==='fillText'&&text==='Relic claimed'&&x===2&&y===-86));
+});

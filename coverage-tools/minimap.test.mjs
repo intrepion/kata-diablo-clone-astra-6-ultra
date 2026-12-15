@@ -29,3 +29,14 @@ test('minimap scales, distinguishes locked exit, and omits dead enemies',()=>{
     assert.doesNotThrow(()=>drawMinimap(null,g));
   } finally { delete globalThis.window; }
 });
+
+test('a not-yet-laid-out compact map uses its default size at 1×',()=>{
+ globalThis.window={};
+ try {
+  const [canvas,commands]=surface(0,0);
+  const game={map:{width:1,height:1,tiles:[[1]],exit:{x:.5,y:.5}},player:{x:.5,y:.5},enemies:[]};
+  drawMinimap(canvas,game,false);
+  assert.deepEqual([canvas.width,canvas.height],[180,150]);
+  assert.deepEqual(commands[0],['transform',1,0,0,1,0,0]);
+ } finally { delete globalThis.window; }
+});
